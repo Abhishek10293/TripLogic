@@ -198,7 +198,7 @@ export async function POST(req: NextRequest) {
     let completion;
     try {
       completion = await openai.chat.completions.create({
-        model: "openai/gpt-oss-20b:free",
+        model: "openai/gpt-4.1",
         messages: [
           { role: "system", content: isFinal ? FINAL_PROMPT : PROMPT },
           ...cleanedMessages,

@@ -161,7 +161,7 @@ function Hero() {
                 className = 'h-[70px] w-[70px] rounded-full object-cover'
               />
               <h2 className = 'flex text-gray-600 text-lg'>
-                by <Link href = 'https://github.com/utawasthi/Nomigo' className = 'pl-1 flex text-sm sm:text-base md:text-lg lg:text-xl text-primary tracking-wide'><span> utawasthi</span> <IconBrandGithub/> </Link> 
+                by <Link href = 'https://github.com/Abhishek10293/TripLogic' className = 'pl-1 flex text-sm sm:text-base md:text-lg lg:text-xl text-primary tracking-wide'><span> Abhishek</span> <IconBrandGithub/> </Link> 
               </h2>
             </div>
             <h1
