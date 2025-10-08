@@ -176,9 +176,10 @@ export async function POST(req: NextRequest) {
     const { messages, isFinal } = await req.json();
 
     const user = await currentUser();
+    const userId = user?.id || req.headers.get("x-forwarded-for") || "anon";
 
     // @ts-ignore
-    const decision = await aj.protect(req);
+    const decision = await aj.protect(req,{userId});
     if (decision.isDenied()) {
       return NextResponse.json({
         msg : "Too many requests",
@@ -238,7 +239,7 @@ export async function POST(req: NextRequest) {
                 },
               },
               required: ["resp", "ui"],
-              additionalProperties: false,
+              additionalProperties: true,
             },
           };
 
@@ -255,41 +256,67 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const rawOutput = completion.choices[0]?.message?.content || "{}";
+  const rawOutput = completion.choices[0]?.message?.content || "{}";
 
-    // strip ```json fences
-    let cleanedOutput = rawOutput
-      .replace(/```json\s*/i, "")
-      .replace(/```\s*$/, "")
-      .trim();
+// strip ```json fences
+let cleanedOutput = rawOutput
+  .replace(/```json\s*/i, "")
+  .replace(/```\s*$/, "")
+  .trim();
 
-    const jsonMatch = cleanedOutput.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-      console.error("No JSON object found in model output");
-      return NextResponse.json(
-        { error: "No JSON object found in model output" },
-        { status: 500 }
-      );
-    }
-    cleanedOutput = jsonMatch[0];
+console.log("hi1 — rawOutput:", rawOutput);
+console.log("hi1 — cleanedOutput after stripping:", cleanedOutput);
 
-    let parsed;
-    try {
-      parsed = JSON.parse(cleanedOutput);
-    } catch (err) {
-      console.error("JSON parse error →", err, "\nCleaned output:\n", cleanedOutput);
-      return NextResponse.json(
-        { error: "Invalid JSON from model" },
-        { status: 500 }
-      );
-    }
+let parsed;
 
-    return NextResponse.json(parsed);
-  } catch (err: any) {
-    console.error("Fatal error →", err);
-    return NextResponse.json(
-      { error: err?.message || "Unknown error" },
-      { status: 500 }
-    );
+try {
+  // Try to extract JSON from output
+  const jsonMatch = cleanedOutput.match(/\{[\s\S]*\}/);
+  if (jsonMatch) {
+    parsed = JSON.parse(jsonMatch[0]);
+  } else {
+    // If no JSON found, wrap the text into default JSON
+    parsed = { resp: cleanedOutput, ui: "default" };
+    console.warn("Model returned non-JSON text, wrapped into default JSON:", cleanedOutput);
   }
+} catch (err) {
+  // If JSON.parse fails, fallback to default object
+  parsed = { resp: cleanedOutput, ui: "default" };
+  console.warn("Failed to parse JSON, fallback to default object:", err);
+}
+
+
+console.log("hi4 — Parsed JSON successfully");
+// Ensure itinerary always has day numbers and complete activity structure
+if (parsed.trip_plan?.itinerary) {
+  parsed.trip_plan.itinerary = parsed.trip_plan.itinerary.map((dayObj: any, idx: number) => ({
+    day: dayObj.day ?? idx + 1,
+    day_plan: dayObj.day_plan ?? "",
+    best_time_to_visit_day: dayObj.best_time_to_visit_day ?? "",
+    activities: (dayObj.activities ?? []).map((act: any) => ({
+      place_name: act.place_name ?? "",
+      place_details: act.place_details ?? "",
+      place_image_url: act.place_image_url ?? "",
+      geo_coordinates: act.geo_coordinates ?? { latitude: 0, longitude: 0 },
+      place_address: act.place_address ?? "",
+      ticket_pricing: act.ticket_pricing ?? "",
+      time_travel_each_location: act.time_travel_each_location ?? "",
+      best_time_to_visit: act.best_time_to_visit ?? "",
+    })),
+  }));
+}
+
+return NextResponse.json(parsed);
+
+  } catch (err: any) {
+  console.error("🔥 Fatal error:", err);
+  if (err.response) {
+    console.error("🔥 API Error Response:", await err.response.text());
+  }
+  return NextResponse.json(
+    { error: err?.message || "Unknown server error" },
+    { status: 500 }
+  );
+}
+
 }
